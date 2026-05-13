@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncTime Pro | Coordinador de Horarios Avanzado</title>
+    <meta name="description" content="Compara múltiples horarios con precisión de 20 minutos, exporta a Excel y SQLite.">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- sql.js for SQLite in the browser -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>SyncTime Pro</h1>
+            <p>Precisión total para tu coordinación horaria</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-ghost" onclick="exportDatabase()">
+                <i data-lucide="database"></i> Exportar DB (SQLite)
+            </button>
+            <label class="btn btn-ghost" style="cursor: pointer;">
+                <i data-lucide="upload"></i> Importar DB
+                <input type="file" id="dbImport" style="display: none;" onchange="importDatabase(this)">
+            </label>
+        </div>
+    </header>
+
+    <main>
+        <aside class="panel sidebar">
+            <div class="section">
+                <h2><i data-lucide="users"></i> Participantes</h2>
+                <div id="userList" class="user-list"></div>
+                <button class="btn btn-primary" onclick="openAddUserModal()">
+                    <i data-lucide="user-plus"></i> Añadir Persona
+                </button>
+            </div>
+            
+            <div class="section divider">
+                <h3><i data-lucide="brush"></i> Herramientas de Edición</h3>
+                <div class="brush-selector">
+                    <button class="brush-btn active" data-type="available" onclick="setBrush('available')">
+                        <div class="swatch available"></div> Disponible
+                    </button>
+                    <button class="brush-btn" data-type="busy" onclick="setBrush('busy')">
+                        <div class="swatch busy"></div> Ocupado
+                    </button>
+                    <button class="brush-btn" data-type="clear" onclick="setBrush('clear')">
+                        <div class="swatch clear"></div> Borrar
+                    </button>
+                </div>
+            </div>
+
+            <div class="section divider">
+                <h3><i data-lucide="clock"></i> Bloque Rápido</h3>
+                <div class="quick-add">
+                    <input type="text" id="eventTitle" placeholder="Nombre (ej. Cálculo)">
+                    <select id="eventDay" style="margin-bottom: 0.5rem; width: 100%; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: var(--text);">
+                        <option value="todos">Todos los días</option>
+                        <option value="0">Lunes</option>
+                        <option value="1">Martes</option>
+                        <option value="2">Miércoles</option>
+                        <option value="3">Jueves</option>
+                        <option value="4">Viernes</option>
+                        <option value="5">Sábado</option>
+                        <option value="6">Domingo</option>
+                    </select>
+                    <div class="time-range">
+                        <input type="time" id="eventStart" value="07:00">
+                        <span>a</span>
+                        <input type="time" id="eventEnd" value="08:40">
+                    </div>
+                    <button class="btn btn-ghost btn-sm" onclick="addCustomBlock()">
+                        Añadir a Seleccionado
+                    </button>
+                </div>
+            </div>
+
+            <div class="section divider">
+                <h3><i data-lucide="settings-2"></i> Configuración</h3>
+                <label>Granularidad:</label>
+                <select id="granularitySelect" onchange="changeGranularity(this.value)">
+                    <option value="60">1 Hora</option>
+                    <option value="30">30 Minutos</option>
+                    <option value="20" selected>20 Minutos</option>
+                    <option value="10">10 Minutos</option>
+                    <option value="5">5 Minutos</option>
+                </select>
+
+                <label style="margin-top: 0.5rem;">Horas de Sueño:</label>
+                <div class="sleep-inputs">
+                    <input type="number" id="sleepStart" value="23" min="0" max="23">
+                    <span>a</span>
+                    <input type="number" id="sleepEnd" value="7" min="0" max="23">
+                </div>
+            </div>
+        </aside>
+
+        <section class="schedule-container">
+            <div class="panel">
+                <div class="controls">
+                    <h2 id="viewTitle"><i data-lucide="calendar"></i> Horario</h2>
+                    <div class="settings-group">
+                        <button class="btn btn-ghost" id="compareBtn" onclick="toggleComparison()">
+                            <i data-lucide="copy"></i> Comparar Todos
+                        </button>
+                        <button class="btn btn-primary" onclick="exportToExcel()">
+                            <i data-lucide="download"></i> Reporte Excel
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid-wrapper">
+                    <div id="scheduleGrid" class="schedule-grid">
+                        <!-- Granular grid will be injected -->
+                    </div>
+                </div>
+
+                <div class="legend-advanced">
+                    <span><div class="swatch available"></div> Disponible</span>
+                    <span><div class="swatch busy"></div> Ocupado</span>
+                    <span><div class="swatch sleep"></div> Sueño</span>
+                    <span><div class="swatch conflict"></div> Conflicto</span>
+                </div>
+            </div>
+
+            <div class="panel results-panel">
+                <h2><i data-lucide="message-square"></i> Análisis Detallado</h2>
+                <div id="resultsText" class="results-text">
+                    La comparación se realiza automáticamente al añadir datos.
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal for adding user -->
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Añadir Participante</h2>
+            </div>
+            <div class="modal-body">
+                <label>Nombre:</label>
+                <input type="text" id="newUserName" placeholder="Ej. Juan Pérez">
+                <label>Etiqueta / Carácter:</label>
+                <input type="text" id="userTag" placeholder="Ej. 🧑‍💻">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" onclick="closeAddUserModal()">Cancelar</button>
+                <button class="btn btn-primary" onclick="addUser()">Añadir</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>
